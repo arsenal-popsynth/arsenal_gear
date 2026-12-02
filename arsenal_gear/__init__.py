@@ -183,19 +183,23 @@ class SynthPop:
                     )
             else:
                 if np.isscalar(t.value):
-                    iso = se.construct_isochrone(t)
-                    iso.qs["L_bol"] = iso.lbol
-                    lbol_tot += self._integrate_subpop(iso, pop, "L_bol")
+                    if pop.tform < t:
+                        iso = se.construct_isochrone(t-pop.tform)
+                        iso.qs["L_bol"] = iso.lbol
+                        lbol_tot += self._integrate_subpop(iso, pop, "L_bol")
                 else:
                     res = []
                     for ti in t:
-                        iso = se.construct_isochrone(ti)
-                        iso.qs["L_bol"] = iso.lbol
-                        res.append(self._integrate_subpop(iso, pop, "L_bol").value)
+                        if pop.tform < ti:
+                            iso = se.construct_isochrone(ti - pop.tform)
+                            iso.qs["L_bol"] = iso.lbol
+                            res.append(self._integrate_subpop(iso, pop, "L_bol").value)
+                        else:
+                            res.append(0.0)
                     lbol_tot += np.array(res) * u.Lsun
         return lbol_tot
 
-    def teff(self, t: Quantity["time"]) -> Quantity["power"]:
+    def teff(self, t: Quantity["time"]) -> Quantity["temperature"]:
         """
         Returns the bolometric luminosity weighted
         effective temperature of the population at time t
@@ -220,17 +224,21 @@ class SynthPop:
                     teff_weight_tot += np.array(teff_arr) * u.K * u.Lsun
             else:
                 if np.isscalar(t.value):
-                    iso = se.construct_isochrone(t)
-                    iso.qs["L_bol*Teff"] = iso.lbol.value * iso.teff.value
-                    teff_weight_tot += (
-                        self._integrate_subpop(iso, pop, "L_bol*Teff") * u.K * u.Lsun
-                    )
+                    if pop.tform < t:
+                        iso = se.construct_isochrone(t-pop.tform)
+                        iso.qs["L_bol*Teff"] = iso.lbol.value * iso.teff.value
+                        teff_weight_tot += (
+                            self._integrate_subpop(iso, pop, "L_bol*Teff") * u.K * u.Lsun
+                        )
                 else:
                     res = []
                     for ti in t:
-                        iso = se.construct_isochrone(ti)
-                        iso.qs["L_bol*Teff"] = iso.lbol.value * iso.teff.value
-                        res.append(self._integrate_subpop(iso, pop, "L_bol*Teff"))
+                        if pop.tform < ti:
+                            iso = se.construct_isochrone(ti-pop.tform)
+                            iso.qs["L_bol*Teff"] = iso.lbol.value * iso.teff.value
+                            res.append(self._integrate_subpop(iso, pop, "L_bol*Teff"))
+                        else:
+                            res.append(0.0)
                     teff_weight_tot += np.array(res) * u.K * u.Lsun
         lbol = self.lbol(t)
         return (teff_weight_tot / lbol).to(u.K)
