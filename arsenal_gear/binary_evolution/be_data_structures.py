@@ -23,7 +23,7 @@ def _kepler_semimajor_axis(
 ) -> Quantity["length"]:
     """Semi-major axis of an orbit with total mass m_tot and the given period."""
     a3 = const.G * m_tot * period**2 / (4 * np.pi**2)
-    return np.cbrt(a3).to(u.au)
+    return (a3 ** (1 / 3)).to(u.au)
 
 
 @dataclass

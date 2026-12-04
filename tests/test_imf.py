@@ -81,6 +81,6 @@ class TestIMFs:
 
         target_mtot = 1e5 * u.Msun
         masses = imf.sample_mass(target_mtot)
-        actual_mtot = np.sum(masses).to_value(u.Msun)
+        actual_mtot = masses.sum().to_value(u.Msun)
         expected_mtot = target_mtot.to_value(u.Msun)
         assert actual_mtot == pytest.approx(expected_mtot, rel=0.1)
