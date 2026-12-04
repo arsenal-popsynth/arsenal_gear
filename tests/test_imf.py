@@ -264,7 +264,7 @@ def test_piecewise_power_law_beta_minus_one(masses, betas, lo, hi):
     masses_out = imf.ppf(q)
     assert np.all(np.isfinite(masses_out))
     assert np.all(masses_out >= lo * (1 - 1e-9))
-    assert np.all(masses.out <= hi * (1 + 1e-9))
+    assert np.all(masses_out <= hi * (1 + 1e-9))
 
     assert_allclose(imf.cdf(imf.ppf(q)), q, rtol=1e-4, atol=1e-4)
 
