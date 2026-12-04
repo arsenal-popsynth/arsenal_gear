@@ -179,7 +179,7 @@ class SynthPop:
                     lbol_tot += np.sum(self.lbol_iso(t, se, pop))
                 else:
                     lbol_tot += (
-                        np.array([np.sum(self.lbol_iso(ti, se, pop)).value for ti in t])
+                        np.array([self.lbol_iso(ti, se, pop).sum().value for ti in t])
                         * u.Lsun
                     )
             else:
@@ -217,7 +217,7 @@ class SynthPop:
                     for ti in t:
                         teffs = self.teff_iso(ti, se, pop)
                         lbols = self.lbol_iso(ti, se, pop)
-                        teff_arr.append((np.sum(teffs * lbols)).value)
+                        teff_arr.append((teffs * lbols).sum().value)
                     teff_weight_tot += np.array(teff_arr) * u.K * u.Lsun
             else:
                 if np.isscalar(t.value):
