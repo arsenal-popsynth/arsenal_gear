@@ -10,6 +10,7 @@ import dataclasses
 import astropy.units as u
 import numpy as np
 import pytest
+from astropy.tests.helper import assert_quantity_allclose
 from numpy.testing import assert_allclose
 
 from arsenal_gear.binary_evolution.be_data_structures import BinaryTrack, BinaryTrackSet
@@ -51,7 +52,7 @@ class TestBinaryTrack:
     def test_attributes(self):
         """The system's ages and initial parameters are stored as given."""
         binary = _binary()
-        assert_allclose(binary.age.to(u.yr).value, binary.primary.age.to(u.yr).value)
+        assert_quantity_allclose(binary.age, binary.primary.age)
         assert binary.secondary.m0 == binary.q0 * binary.primary.m0
         assert binary.P0 == 10 * u.d
         assert binary.e0 == 0.1
@@ -70,9 +71,9 @@ class TestBinaryTrack:
             value = getattr(binary, prop + suffix)
             expected = getattr(star, prop)
             assert value.unit == expected.unit
-            assert_allclose(value.value, expected.value)
+            assert_quantity_allclose(value, expected)
         # the two stars hold different values, so they can't be mixed up
-        assert not np.allclose(binary.lbol1.value, binary.lbol2.value)
+        assert not u.allclose(binary.lbol1, binary.lbol2)
 
     def test_mass_ratio(self):
         """The current mass ratio follows the current masses, e.g. during transfer."""
@@ -93,7 +94,7 @@ class TestBinaryTrack:
             e0=0.0,
         )
         assert binary.a0.unit == u.au
-        assert_allclose(binary.a0.value, 1.0, rtol=1e-4)
+        assert_quantity_allclose(binary.a0, 1.0 * u.au, rtol=1e-4)
 
 
 def test_binary_trackset():
@@ -124,4 +125,4 @@ def test_binary_trackset():
         assert binary.e0 == bset.e0[i]
     # the set's a0 matches each system's own a0
     assert bset.a0.unit == u.au
-    assert_allclose(bset.a0.value, [b.a0.to(u.au).value for b in bset.tracks])
+    assert_quantity_allclose(bset.a0, u.Quantity([b.a0 for b in bset.tracks]))

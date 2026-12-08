@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import requests
+from astropy.tests.helper import assert_quantity_allclose
 
 from arsenal_gear.binary_evolution import data_reader
 from arsenal_gear.binary_evolution.be_data_structures import BinaryTrackSet
@@ -39,6 +40,7 @@ def no_network(monkeypatch):
         raise AssertionError("tests must not make real HTTP requests")
 
     monkeypatch.setattr(requests, "get", fail)
+
 
 N_BIN = 25  # points in each fake binary model
 T_BIN = np.linspace(0, 1e7, N_BIN)  # binary models end at 10 Myr
@@ -149,8 +151,11 @@ class TestBPASSConversion:
         _write_bpass(bdir / "sneplot-z014-20-0.25-3", T_BIN, 20 + gain, 5.0)
         bset = BPASSReader(met=0.014, rootdir=bpass_dir).read_binary_data()
         flagged = {
-            _model_name(b.primary.m0.to_value(u.Msun), b.q0, np.log10(b.P0.to_value(u.d)))
-            for b, f in zip(bset.tracks, bset.mass_excess) if f
+            _model_name(
+                b.primary.m0.to_value(u.Msun), b.q0, np.log10(b.P0.to_value(u.d))
+            )
+            for b, f in zip(bset.tracks, bset.mass_excess)
+            if f
         }
         assert flagged == {"02000_025_300"}
 
@@ -163,11 +168,16 @@ class TestBPASSConversion:
         winds = 20 - 0.01 * np.arange(N_BIN)
         absorbed = np.where(np.arange(N_BIN) > 10, 4.0, 0.0)
         # primary +4 Msun in step 10 while the secondary's column ticks up
-        _write_bpass(bdir / "sneplot-z014-20-0.5-3", T_BIN, winds + absorbed,
-                     5.0 + absorbed / 80)
+        _write_bpass(
+            bdir / "sneplot-z014-20-0.5-3", T_BIN, winds + absorbed, 5.0 + absorbed / 80
+        )
         # the total rises by 0.04% in step 12: rounding, not a merger
-        _write_bpass(bdir / "sneplot-z014-20-0.5-4", T_BIN, winds,
-                     np.where(np.arange(N_BIN) > 12, 5.02, 5.0))
+        _write_bpass(
+            bdir / "sneplot-z014-20-0.5-4",
+            T_BIN,
+            winds,
+            np.where(np.arange(N_BIN) > 12, 5.02, 5.0),
+        )
         reader = BPASSReader(met=0.014, rootdir=bpass_dir)
         merger = _model(reader, "binaries", "02000_050_300")
         np.testing.assert_allclose(merger.s_mass[11:N_BIN], 0.0)
@@ -219,7 +229,6 @@ class TestBPASSConversion:
         np.testing.assert_allclose(after.p_mass, 3.0)
 
 
-
 class TestConstruction:
     """Creating a reader produces the converted tables."""
 
@@ -234,7 +243,9 @@ class TestConstruction:
     def test_existing_tables_reused(self, bpass_dir):
         """Existing tables are kept, unless overwrite=True rebuilds them."""
         reader = BPASSReader(met=0.014, rootdir=bpass_dir)
-        paths = [reader.output_dir / f"{k}_z014.pkl.gz" for k in ("singles", "binaries")]
+        paths = [
+            reader.output_dir / f"{k}_z014.pkl.gz" for k in ("singles", "binaries")
+        ]
         mtimes = [path.stat().st_mtime_ns for path in paths]
         BPASSReader(met=0.014, rootdir=bpass_dir)
         assert [path.stat().st_mtime_ns for path in paths] == mtimes
@@ -497,7 +508,7 @@ class TestMPAGetData:
         _assert_initial_parameters(bset, [(10**1.3, 0.5, 1.0), (10.0, 0.9, -0.5)])
         binary = bset.tracks[list(bset.q0).index(0.9)]
         assert binary.primary.m0 == 10 * u.Msun
-        np.testing.assert_allclose(binary.P0.to(u.d).value, 10**-0.5)
+        assert_quantity_allclose(binary.P0, 10**-0.5 * u.d)
 
     def test_force_download(self, tmp_path, monkeypatch):
         """
@@ -518,7 +529,9 @@ class TestMPAGetData:
             fname.write_bytes(archives[fname.name])
 
         monkeypatch.setattr(data_reader, "downloader", fake_download)
-        MPAReader(met="MW", rootdir=root, force_download=True, username="u", password="p")
+        MPAReader(
+            met="MW", rootdir=root, force_download=True, username="u", password="p"
+        )
         assert sorted(fname.name for fname, *_ in calls) == sorted(archives)
         assert all(fname.parent == root for fname, *_ in calls)
         assert all(url.startswith(MPAReader.url) for _, url, *_ in calls)
@@ -576,21 +589,18 @@ class TestReadSingles:
         tset = bpass.read_single_data()
         assert isinstance(tset, TrackSet)
         assert tset.max_eep is None and tset.eep_name is None
-        np.testing.assert_allclose(
-            tset.masses.to(u.Msun).value, [2.3, 3, 3.5, 5, 10, 20]
-        )
+        assert_quantity_allclose(tset.masses, [2.3, 3, 3.5, 5, 10, 20] * u.Msun)
         assert all(track.eeps is None for track in tset.tracks)
 
     def test_track_values(self, bpass):
         """Track properties match the table, and gravity follows from M and R."""
         track = bpass.read_single_data().tracks[-1]
         rows = _model(bpass, "singles", "02000")
-        np.testing.assert_allclose(track.age.to(u.yr).value, rows.time)
-        np.testing.assert_allclose(track.mass.to(u.Msun).value, rows.mass)
-        np.testing.assert_allclose(track.lbol.to(u.Lsun).value, 10**rows.logL)
+        assert_quantity_allclose(track.age, rows.time.to_numpy() * u.yr)
+        assert_quantity_allclose(track.mass, rows.mass.to_numpy() * u.Msun)
+        assert_quantity_allclose(track.lbol, 10 ** rows.logL.to_numpy() * u.Lsun)
         g = const.G * track.mass / track.rad**2
-        np.testing.assert_allclose(track.grav.to(u.cm / u.s**2).value,
-                                   g.to(u.cm / u.s**2).value)
+        assert_quantity_allclose(track.grav, g)
 
     def test_time_made_increasing(self, bpass_dir):
         """
@@ -637,10 +647,7 @@ def _assert_initial_parameters(bset, expected):
         assert binary.e0 == 0.0 and bset.e0[i] == 0.0
         assert binary.q0 == bset.q0[i] and binary.P0 == bset.P0[i]
         assert binary.primary.m0 == bset.masses[i]
-        np.testing.assert_allclose(
-            binary.secondary.m0.to_value(u.Msun),
-            binary.q0 * binary.primary.m0.to_value(u.Msun),
-        )
+        assert_quantity_allclose(binary.secondary.m0, binary.q0 * binary.primary.m0)
 
 
 class TestReadBinaries:
@@ -666,8 +673,8 @@ class TestReadBinaries:
         bset = bpass.read_binary_data()
         binary = bset.tracks[list(bset.q0).index(0.5)]
         assert binary.mass2[-1] == 0 * u.Msun
-        assert np.isnan(binary.lbol2[11:].value).all()
-        assert np.isnan(binary.grav2[-1].value)
+        assert np.isnan(binary.lbol2[11:]).all()
+        assert np.isnan(binary.grav2[-1])
 
     def test_mpa(self, mpa):
         """MPA/Bonn systems decode in the same way, and none is flagged."""
@@ -676,4 +683,4 @@ class TestReadBinaries:
         _assert_initial_parameters(bset, [(10**1.3, 0.5, 1.0), (10.0, 0.9, 2.3)])
         binary = bset.tracks[list(bset.q0).index(0.9)]  # "01000_090_230"
         assert binary.primary.m0 == 10 * u.Msun
-        np.testing.assert_allclose(binary.P0.to(u.d).value, 10**2.3)
+        assert_quantity_allclose(binary.P0, 10**2.3 * u.d)
