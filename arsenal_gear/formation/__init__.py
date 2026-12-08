@@ -62,9 +62,7 @@ class Formation:
                 raise ValueError(err_msg)
         self.subpops = subpops
         # Nstar can be a float if one of the populations is not discrete
-        self.tforms = (
-            np.array([pop.tform.to(u.Myr).value for pop in self.subpops]) * u.Myr
-        )
+        self.tforms = u.Quantity([pop.tform for pop in self.subpops], u.Myr)
         self.metallicities = [pop.metallicity for pop in self.subpops]
 
     @staticmethod
@@ -189,7 +187,7 @@ class Formation:
         Return the total mass of the population, which is just the sum of Mtot
         for all subpopulations.
         """
-        return np.sum([pop.Mtot.to(u.Msun).value for pop in self.subpops]) * u.Msun
+        return u.Quantity([pop.Mtot for pop in self.subpops], u.Msun).sum()
 
     @property
     def Nstar(self) -> int | float:

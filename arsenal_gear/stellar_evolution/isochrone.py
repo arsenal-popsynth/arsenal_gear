@@ -668,8 +668,7 @@ class IsochroneInterpolator(AbstractIsochrone):
                    at the specified age.
         """
 
-        if np.isscalar(m0.value):
-            m0 = np.array([m0.value]) * m0.unit
+        m0 = np.atleast_1d(m0)
 
         t = array_utils.make_scalar_quantity(t)
         if self.interp_op == "iso":
@@ -713,8 +712,7 @@ class IsochroneInterpolator(AbstractIsochrone):
             mmax: the initial mass of the most massive star still alive at time t
                   in solar masses
         """
-        if np.isscalar(t.value):
-            t = np.array([t.value]) * t.unit
+        t = np.atleast_1d(t)
 
         lt = np.log10(t.to(u.yr).value)
 
@@ -739,8 +737,7 @@ class IsochroneInterpolator(AbstractIsochrone):
             mmaxdot: the rate at which the maximum mass is changing with respect to time
                      in solar masses per Myr
         """
-        if np.isscalar(t.value):
-            t = np.array([t.value]) * t.unit
+        t = np.atleast_1d(t)
 
         lt = np.log10(t.to(u.yr).value)
 
