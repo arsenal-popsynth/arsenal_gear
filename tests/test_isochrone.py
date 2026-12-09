@@ -8,7 +8,8 @@ which are mostly contained in stellar_evolution/isochrone.py
 
 import astropy.units as u
 import numpy as np
-from numpy.testing import assert_allclose, assert_array_less
+from astropy.tests.helper import assert_quantity_allclose
+from numpy.testing import assert_array_less
 from scipy.integrate import trapezoid
 
 import arsenal_gear
@@ -208,20 +209,14 @@ def test_lifetime_interp_mist():
     }
     # make sure we only query the lifetime function where the isochrones have data
     se_iso = sp["iso"].evol.ses[0]
-    mmax = np.array([np.max(iso.m0.value) for iso in se_iso.iset.isos])
+    mmax = u.Quantity([iso.m0.max() for iso in se_iso.iset.isos])
     # ensure the array is monotonic
     int_mono = (np.where(np.diff(mmax) > 0)[0] + 1)[-1]
-    mmaxes = np.array(mmax)[int_mono:]
-    iso_mmin = min(mmaxes)
-    iso_mmax = max(mmaxes)
-    se_track = sp["track"].evol.ses[0]
-    track_mmin = np.min(se_track.tset.masses.value)
-    track_mmax = np.max(se_track.tset.masses.value)
-    mmin = np.max((iso_mmin, track_mmin))
-    mmax = np.min((iso_mmax, track_mmax))
-    mlin = np.logspace(np.log10(mmin), np.log10(mmax), 100) * u.Msun
-
-    mlin = np.logspace(np.log10(mmin), np.log10(mmax), 100) * u.Msun
+    mmaxes = mmax[int_mono:]
+    track_masses = sp["track"].evol.ses[0].tset.masses
+    mmin = max(mmaxes.min(), track_masses.min())
+    mmax = min(mmaxes.max(), track_masses.max())
+    mlin = np.geomspace(mmin, mmax, 100)
     results = {}
     for k in sp.keys():
         se = sp[k].evol.ses[0]
@@ -229,4 +224,4 @@ def test_lifetime_interp_mist():
         results[k] = lt
         # the lifetime should be a decreasing function of mass
         assert_array_less(lt[1:], lt[:-1])
-    assert_allclose(results["track"].value, results["iso"].value, rtol=0.09)
+    assert_quantity_allclose(results["track"], results["iso"], rtol=0.09)

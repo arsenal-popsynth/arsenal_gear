@@ -35,7 +35,7 @@ class TestIMFs:
         min_mass, max_mass = limits
         imf = imf_class(min_mass=min_mass, max_mass=max_mass)
 
-        m_vals = np.logspace(np.log10(min_mass.value), np.log10(max_mass.value), 10000)
+        m_vals = np.geomspace(imf.min_mass, imf.max_mass, 10000)
         pdf_vals = imf.pdf(m_vals)
         area = np.trapezoid(pdf_vals, m_vals)
         assert area == pytest.approx(1.0, abs=1e-3)
@@ -50,11 +50,8 @@ class TestIMFs:
         N = int(1e6)
         masses = imf.sample(N)
 
-        expected_max = imf.max_mass
-        expected_min = imf.min_mass
-
-        assert masses.max().to(u.Msun).value <= expected_max
-        assert masses.min().to(u.Msun).value >= expected_min
+        assert masses.max() <= max_mass
+        assert masses.min() >= min_mass
 
     def test_mean_mass(self, imf_class, limits):
         min_mass, max_mass = limits
@@ -63,10 +60,7 @@ class TestIMFs:
         N = int(1e6)
         samples = imf.sample(N)
 
-        actual_mean = np.mean(samples).to(u.Msun).value
-        theoretical_mean = imf.mean().to(u.Msun).value
-
-        assert actual_mean == pytest.approx(theoretical_mean, rel=2e-2)
+        assert u.isclose(samples.mean(), imf.mean(), rtol=2e-2)
 
     def test_count(self, imf_class, limits):
         min_mass, max_mass = limits
@@ -81,6 +75,5 @@ class TestIMFs:
 
         target_mtot = 1e5 * u.Msun
         masses = imf.sample_mass(target_mtot)
-        actual_mtot = np.sum(masses).to_value(u.Msun)
-        expected_mtot = target_mtot.to_value(u.Msun)
-        assert actual_mtot == pytest.approx(expected_mtot, rel=0.1)
+        actual_mtot = masses.sum()
+        assert u.isclose(actual_mtot, target_mtot, rtol=0.1)
