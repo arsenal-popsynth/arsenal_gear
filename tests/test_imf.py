@@ -79,7 +79,7 @@ class TestIMFs:
 
         target_mtot = 1e5 * u.Msun
         masses = imf.sample_mass(target_mtot)
-        actual_mtot = masses.sum().to_value(u.Msun)
+        actual_mtot = masses.sum()
         assert u.isclose(actual_mtot, target_mtot, rtol=0.1)
 
 
@@ -110,8 +110,8 @@ class TestIMFRanges:
         imf = imf_class(min_mass=lo * u.Msun, max_mass=hi * u.Msun)
         masses = imf.ppf(self.Q)
         assert np.all(np.isfinite(masses))
-        assert np.all(masses >= lo * u.Msun * (1 - 1e-9))
-        assert np.all(masses <= hi * u.Msun * (1 + 1e-9))
+        assert np.all(masses >= lo * (1 - 1e-9))
+        assert np.all(masses <= hi * (1 + 1e-9))
 
     def test_cdf_ppf_roundtrip(self, imf_class, lo, hi):
         """cdf(ppf(q)) == q, i.e. sampling matches the PDF"""
@@ -217,7 +217,7 @@ def test_salpeter_alpha_one():
     """alpha=1 (dN/dm ~ 1/m) is a valid power law and should be usable"""
     imf = Salpeter(alpha=1.0)
     assert np.isfinite(imf.mean())
-    assert 0.08 * u.Msun < imf.ppf(0.5) < 100 * u.Msun
+    assert 0.08 < imf.ppf(0.5) < 100
 
 
 def test_salpeter_alpha_two_mean():
@@ -256,8 +256,8 @@ def test_piecewise_power_law_beta_minus_one(masses, betas, lo, hi):
     q = np.linspace(0.01, 0.99, 200)
     masses_out = imf.ppf(q)
     assert np.all(np.isfinite(masses_out))
-    assert np.all(masses_out >= lo * u.Msun * (1 - 1e-9))
-    assert np.all(masses_out <= hi * u.Msun * (1 + 1e-9))
+    assert np.all(masses_out >= lo * (1 - 1e-9))
+    assert np.all(masses_out <= hi * (1 + 1e-9))
 
     assert_allclose(imf.cdf(imf.ppf(q)), q, rtol=1e-4, atol=1e-4)
 
