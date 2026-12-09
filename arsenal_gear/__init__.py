@@ -121,8 +121,7 @@ class SynthPop:
         Return the number of supernovae that have gone off by time t
         """
         scalar = np.isscalar(t.value)
-        if scalar:
-            t = np.array([t.value]) * t.unit
+        t = np.atleast_1d(t)
         NSN = np.zeros_like(t.value)
         for se, pop in zip(self.evol.ses, self.form.subpops):
             tsel = t - pop.tform > 0
@@ -149,8 +148,7 @@ class SynthPop:
                 for a discrete populations by treating it as a continuous population.
         """
         scalar = np.isscalar(t.value)
-        if scalar:
-            t = np.array([t.value]) * t.unit
+        t = np.atleast_1d(t)
         NSN_dot = np.zeros_like(t.value) / u.Myr
         for se, pop in zip(self.evol.ses, self.form.subpops):
             tsel = t - pop.tform > 0
@@ -178,9 +176,8 @@ class SynthPop:
                 if np.isscalar(t.value):
                     lbol_tot += np.sum(self.lbol_iso(t, se, pop))
                 else:
-                    lbol_tot += (
-                        np.array([np.sum(self.lbol_iso(ti, se, pop)).value for ti in t])
-                        * u.Lsun
+                    lbol_tot += u.Quantity(
+                        [np.sum(self.lbol_iso(ti, se, pop)) for ti in t]
                     )
             else:
                 if np.isscalar(t.value):
@@ -192,8 +189,8 @@ class SynthPop:
                     for ti in t:
                         iso = se.construct_isochrone(ti)
                         iso.qs["L_bol"] = iso.lbol
-                        res.append(self._integrate_subpop(iso, pop, "L_bol").value)
-                    lbol_tot += np.array(res) * u.Lsun
+                        res.append(self._integrate_subpop(iso, pop, "L_bol"))
+                    lbol_tot += u.Quantity(res)
         return lbol_tot
 
     def teff(self, t: Quantity["time"]) -> Quantity["power"]:
@@ -217,8 +214,8 @@ class SynthPop:
                     for ti in t:
                         teffs = self.teff_iso(ti, se, pop)
                         lbols = self.lbol_iso(ti, se, pop)
-                        teff_arr.append((np.sum(teffs * lbols)).value)
-                    teff_weight_tot += np.array(teff_arr) * u.K * u.Lsun
+                        teff_arr.append(np.sum(teffs * lbols))
+                    teff_weight_tot += u.Quantity(teff_arr)
             else:
                 if np.isscalar(t.value):
                     iso = se.construct_isochrone(t)
@@ -268,11 +265,8 @@ class SynthPop:
         Return the masses of all stars in the population as a 1D array
         If the population is not discrete, mass from these populations is not included
         """
-        masses = []
-        for pop in self.form.subpops:
-            if pop.discrete:
-                masses.append(pop.masses.to(u.Msun).value)
-        return np.concatenate(masses) * u.Msun
+        masses = [pop.masses for pop in self.form.subpops if pop.discrete]
+        return u.Quantity(np.concatenate(masses), u.Msun)
 
     @property
     def Mtot(self) -> Quantity["mass"]:

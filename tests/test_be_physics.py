@@ -13,6 +13,7 @@ from pathlib import Path
 import astropy.units as u
 import numpy as np
 import pytest
+from astropy.tests.helper import assert_quantity_allclose
 
 from arsenal_gear.binary_evolution import BPASSReader
 from arsenal_gear.stellar_evolution.data_reader import MISTReader
@@ -43,7 +44,7 @@ def fixture_mist_tracks():
 
 def _track(tset, mass):
     """The track of a set with initial mass `mass` (Msun)."""
-    return next(t for t in tset.tracks if np.isclose(t.m0.to_value(u.Msun), mass))
+    return next(t for t in tset.tracks if u.isclose(t.m0, mass * u.Msun))
 
 
 def _mist_from_zams(track):
@@ -144,17 +145,19 @@ def _index(bset, kind):
     return next(
         i
         for i, b in enumerate(bset.tracks)
-        if np.isclose(b.primary.m0.to_value(u.Msun), m1)
+        if u.isclose(b.primary.m0, m1 * u.Msun)
         and np.isclose(b.q0, q0)
-        and np.isclose(b.P0.to_value(u.d), 10**log_p)
+        and u.isclose(b.P0, 10**log_p * u.d)
     )
 
 
 @pytest.fixture(name="bpass_binaries", scope="module")
 def fixture_bpass_binaries(bpass_binary_set):
     """The subset's binaries, keyed by their kind."""
-    return {kind: bpass_binary_set.tracks[_index(bpass_binary_set, kind)]
-            for kind in BINARY_FILES}
+    return {
+        kind: bpass_binary_set.tracks[_index(bpass_binary_set, kind)]
+        for kind in BINARY_FILES
+    }
 
 
 def _raw(kind, cols):
@@ -179,9 +182,9 @@ def _wd_row(kind):
 def test_binary_basics(kind, bpass_binaries):
     """Time strictly increases, and the initial total mass is M1 (1 + q0)."""
     binary = bpass_binaries[kind]
-    assert np.all(np.diff(binary.age.to_value(u.yr)) > 0)
+    assert np.all(np.diff(binary.age) > 0)
     total = (binary.mass1 + binary.mass2)[0] / (binary.primary.m0 * (1 + binary.q0))
-    assert abs(total.decompose().value - 1) < 0.05
+    assert abs(total - 1) < 0.05
 
 
 def test_merger(bpass_binaries):
@@ -190,7 +193,7 @@ def test_merger(bpass_binaries):
     mass is left, and the primary never exceeds the pre-merger total mass.
     """
     binary = bpass_binaries["merger"]
-    gone = np.isnan(binary.lbol2.value)
+    gone = np.isnan(binary.lbol2)
     first = np.flatnonzero(gone)[0]
     assert first > 0 and np.all(gone[first:])
     assert binary.mass2[-1] == 0 * u.Msun
@@ -208,8 +211,8 @@ def test_merger_mass_conservation(kind, bpass_binaries):
     binary = bpass_binaries[kind]
     m_init = binary.primary.m0 * (1 + binary.q0)
     total = (binary.mass1 + binary.mass2) / m_init
-    assert np.all(total.decompose().value <= 1.001)
-    gone = np.isnan(binary.lbol2.value)
+    assert np.all(total <= 1.001)
+    gone = np.isnan(binary.lbol2)
     assert gone.any() and np.all(binary.mass2[gone] == 0)
     assert np.all(binary.mass2[~gone] > 0)
 
@@ -224,8 +227,8 @@ def test_no_mass_added(kind, bpass_binaries):
     if kind in ("white_dwarf", "wd_dip"):
         raw = raw[: _wd_row(kind) + 1]
     binary = bpass_binaries[kind]
-    converted = (binary.mass1 + binary.mass2).to_value(u.Msun)[: len(raw)]
-    assert np.all(converted <= raw * (1 + 1e-9))
+    converted = (binary.mass1 + binary.mass2)[: len(raw)]
+    assert np.all(converted <= raw * (1 + 1e-9) * u.Msun)
 
 
 @pytest.mark.parametrize("kind", ["plain", "rejuvenated"])
@@ -235,12 +238,12 @@ def test_companion_continuation(kind, bpass_binaries):
     the companion continues with defined properties, later in time.
     """
     binary = bpass_binaries[kind]
-    dead = np.isnan(binary.lbol1.value)
+    dead = np.isnan(binary.lbol1)
     join = np.flatnonzero(dead)[0]
     assert join > 0 and np.all(dead[join:])
     assert np.all(binary.mass1[join:] == binary.mass1[join - 1])
     for prop in (binary.lbol2, binary.teff2, binary.rad2):
-        assert np.all(np.isfinite(prop[join:].value))
+        assert np.all(np.isfinite(prop[join:]))
 
 
 def test_rejuvenated_companion(bpass_binaries, bpass_singles):
@@ -250,16 +253,16 @@ def test_rejuvenated_companion(bpass_binaries, bpass_singles):
     join are those of that single star, shifted by the birth time.
     """
     binary = bpass_binaries["rejuvenated"]
-    time = binary.age.to_value(u.yr)
-    mass2 = binary.mass2.to_value(u.Msun)
-    join = np.flatnonzero(np.isnan(binary.lbol1.value))[0]
+    time = binary.age
+    mass2 = binary.mass2
+    join = np.flatnonzero(np.isnan(binary.lbol1))[0]
     m2_eff = mass2[:join].max()
     t_birth = time[np.flatnonzero(mass2[:join] == m2_eff)[0]]
-    single = min(bpass_singles.tracks, key=lambda t: abs(t.m0.to_value(u.Msun) - m2_eff))
-    s_time = single.age.to_value(u.yr)
+    single = min(bpass_singles.tracks, key=lambda t: abs(t.m0 - m2_eff))
+    s_time = single.age
     after = s_time > time[join - 1] - t_birth
-    np.testing.assert_allclose(time[join:], t_birth + s_time[after])
-    np.testing.assert_allclose(mass2[join:], single.mass.to_value(u.Msun)[after])
+    assert_quantity_allclose(time[join:], t_birth + s_time[after])
+    assert_quantity_allclose(mass2[join:], single.mass[after])
 
 
 @pytest.mark.parametrize("kind", ["white_dwarf", "wd_dip"])
@@ -287,16 +290,20 @@ def test_white_dwarf_join(kind, bpass_binaries, bpass_singles):
     rows = np.isin(age, cooling[1:]) & (age > age[i_wd])
     rows[: i_wd + 1] = True
     assert rows.sum() == len(time)
-    np.testing.assert_allclose(binary.mass1[rows].to_value(u.Msun), p_mass)
-    np.testing.assert_allclose(np.log10(binary.lbol1[rows].to_value(u.Lsun)), log_l1)
-    np.testing.assert_allclose(np.log10(binary.rad1[rows].to_value(u.Rsun)), log_r1)
+    assert_quantity_allclose(binary.mass1[rows], p_mass * u.Msun)
+    assert_quantity_allclose(binary.lbol1[rows], 10**log_l1 * u.Lsun)
+    assert_quantity_allclose(binary.rad1[rows], 10**log_r1 * u.Rsun)
     # then the companion follows its single star, shifted by nothing
-    single = min(bpass_singles.tracks, key=lambda t: abs(t.m0.to_value(u.Msun) - m2_raw[0]))
+    single = min(
+        bpass_singles.tracks, key=lambda t: abs(t.m0.to_value(u.Msun) - m2_raw[0])
+    )
     s_time = single.age.to_value(u.yr)
     after = age > time[i_wd]
     on_track = np.isin(age[after], s_time)
     assert on_track.sum() == np.sum(s_time > time[i_wd])
-    np.testing.assert_allclose(mass2[after][on_track], single.mass.to_value(u.Msun)[s_time > time[i_wd]])
+    np.testing.assert_allclose(
+        mass2[after][on_track], single.mass.to_value(u.Msun)[s_time > time[i_wd]]
+    )
     # with a small jump in mass at the join (measured: 0% and 3.5%)
     assert abs(mass2[i_wd + 1] / mass2[i_wd] - 1) < 0.07
 
@@ -315,13 +322,14 @@ def test_white_dwarf_companion_evolves(bpass_binaries):
     assert giant.size and giant[0] < end
     second_wd = age[(age > giant[0]) & (log_r2 < BPASSReader.wd_log_radius)][0]
     assert second_wd < 0.1 * end
-    assert np.isfinite(binary.lbol1[age < end].value).all()
+    assert np.isfinite(binary.lbol1[age < end]).all()
 
 
 def test_mass_excess_flag(bpass_binary_set):
     """Only the merger whose BPASS primary outgrows the initial M1 + M2 is flagged."""
     flagged = {
-        kind for kind in BINARY_FILES
+        kind
+        for kind in BINARY_FILES
         if bpass_binary_set.mass_excess[_index(bpass_binary_set, kind)]
     }
     assert flagged == {"excess_merger"}
@@ -335,9 +343,12 @@ def test_already_merged(bpass_binaries):
     """
     binary = bpass_binaries["premerged"]
     assert np.all(binary.mass2 == 0 * u.Msun)
-    assert np.all(np.isnan(binary.lbol2.value))
-    raw_rows = len(np.genfromtxt(
-        BPASS_SUBSET / "NEWBINMODS/NEWBINMODS/z014" / BINARY_FILES["premerged"], usecols=1
-    ))
+    assert np.all(np.isnan(binary.lbol2))
+    raw_rows = len(
+        np.genfromtxt(
+            BPASS_SUBSET / "NEWBINMODS/NEWBINMODS/z014" / BINARY_FILES["premerged"],
+            usecols=1,
+        )
+    )
     assert len(binary.age) == raw_rows
-    assert np.all(np.isfinite(binary.lbol1.value))
+    assert np.all(np.isfinite(binary.lbol1))

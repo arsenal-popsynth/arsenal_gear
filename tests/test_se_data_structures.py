@@ -12,7 +12,7 @@ import astropy.constants as const
 import astropy.units as u
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
+from astropy.tests.helper import assert_quantity_allclose
 
 from arsenal_gear.stellar_evolution.data_reader import MISTReader
 from arsenal_gear.stellar_evolution.se_data_structures import (
@@ -65,10 +65,10 @@ def _isochrone(eep_name):
 
 def _check_log_properties(obj, qs):
     """teff, lbol, rad and grav undo the log10 and attach the right units."""
-    assert_allclose(obj.teff.to(u.K).value, 10 ** qs["logT"])
-    assert_allclose(obj.lbol.to(u.Lsun).value, 10 ** qs["logL"])
-    assert_allclose(obj.rad.to(u.Rsun).value, 10 ** qs["logR"])
-    assert_allclose(obj.grav.to(u.cm / u.s**2).value, 10 ** qs["logg"])
+    assert_quantity_allclose(obj.teff, 10 ** qs["logT"] * u.K)
+    assert_quantity_allclose(obj.lbol, 10 ** qs["logL"] * u.Lsun)
+    assert_quantity_allclose(obj.rad, 10 ** qs["logR"] * u.Rsun)
+    assert_quantity_allclose(obj.grav, 10 ** qs["logg"] * u.cm / u.s**2)
 
 
 class TestStellarTrack:
@@ -79,8 +79,8 @@ class TestStellarTrack:
         track = _track()
         qs = _qs()
         assert track.m0 == 10.0 * u.Msun
-        assert_allclose(track.age.to(u.yr).value, qs["age"])
-        assert_allclose(track.mass.to(u.Msun).value, qs["mass"])
+        assert_quantity_allclose(track.age, qs["age"] * u.yr)
+        assert_quantity_allclose(track.mass, qs["mass"] * u.Msun)
         _check_log_properties(track, qs)
 
     def test_no_mass_column(self):
@@ -97,14 +97,14 @@ class TestIsochrone:
         iso = _isochrone("EEP")
         qs = _qs()
         assert iso.age == 1 * u.Myr
-        assert_allclose(iso.m0.to(u.Msun).value, qs["m0"])
+        assert_quantity_allclose(iso.m0, qs["m0"] * u.Msun)
         _check_log_properties(iso, qs)
 
     def test_properties_read_live_qs(self):
         """Properties read qs when called, so added or replaced columns are seen."""
         iso = _isochrone("EEP")
         iso.qs["logL"] = np.zeros(3)
-        assert_allclose(iso.lbol.to(u.Lsun).value, 1.0)
+        assert_quantity_allclose(iso.lbol, 1.0 * u.Lsun)
 
     def test_eep(self):
         """With EEPs, eep returns integers."""
@@ -158,9 +158,9 @@ def _assert_physically_consistent(obj, mass, grav_tol):
     These catch columns mapped to the wrong name field or wrong units.
     """
     l_sb = 4 * np.pi * obj.rad**2 * const.sigma_sb * obj.teff**4
-    assert_allclose(np.log10((l_sb / obj.lbol).decompose().value), 0, atol=1e-3)
+    assert_quantity_allclose(np.log10(l_sb / obj.lbol), 0, atol=1e-3)
     g = const.G * mass / obj.rad**2
-    assert_allclose(np.log10((g / obj.grav).decompose().value), 0, atol=grav_tol)
+    assert_quantity_allclose(np.log10(g / obj.grav), 0, atol=grav_tol)
 
 
 class TestMISTPhysics:
@@ -189,10 +189,10 @@ class TestMISTBookkeeping:
         tset = mist_tracks
         assert len(tset.tracks) == len(tset.masses)
         for i, track in enumerate(tset.tracks):
-            age = track.age.to(u.yr).value
+            age = track.age
             assert track.m0 == tset.masses[i]
-            assert_allclose(tset.min_ages[i].to(u.yr).value, age.min())
-            assert_allclose(tset.max_ages[i].to(u.yr).value, age.max())
+            assert_quantity_allclose(tset.min_ages[i], age.min())
+            assert_quantity_allclose(tset.max_ages[i], age.max())
             # every column has one value per track point
             assert {len(col) for col in track.qs.values()} == {len(age)}
             # the interpolator stores each track in a max_eep-wide matrix
@@ -208,10 +208,8 @@ class TestMISTBookkeeping:
     def test_track_current_mass(self, mist_tracks):
         """Single stars start at their initial mass and only lose mass."""
         for track in mist_tracks.tracks:
-            m = track.mass.to(u.Msun).value
-            m0 = track.m0.to(u.Msun).value
-            assert_allclose(m[0], m0, rtol=1e-3)
-            assert np.all(m <= m0 * (1 + 1e-6))
+            assert_quantity_allclose(track.mass[0], track.m0, rtol=1e-3)
+            assert np.all(track.mass <= track.m0 * (1 + 1e-6))
 
     def test_isochroneset(self, mist_isochrones):
         """Set-level arrays line up with the isochrones they describe."""
@@ -219,7 +217,7 @@ class TestMISTBookkeeping:
         assert len(iset.isos) == len(iset.lages)
         assert iset.min_mass < iset.max_mass
         for lage, iso in zip(iset.lages, iset.isos):
-            assert_allclose(iso.age.to(u.yr).value, 10**lage)
+            assert_quantity_allclose(iso.age, 10**lage * u.yr)
             n = len(iso.eep)
             assert {len(col) for col in iso.qs.values()} == {n}
             assert set(iset.elems) <= set(iso.qs)
