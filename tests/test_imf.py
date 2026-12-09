@@ -52,7 +52,7 @@ class TestIMFs:
         min_mass, max_mass = limits
         imf = imf_class(min_mass=min_mass, max_mass=max_mass)
         N = int(1e6)
-        masses = imf.rvs(size=N) * u.Msun
+        masses = imf.sample(N)
 
         assert masses.max() <= max_mass
         assert masses.min() >= min_mass
@@ -80,8 +80,7 @@ class TestIMFs:
         target_mtot = 1e5 * u.Msun
         masses = imf.sample_mass(target_mtot)
         actual_mtot = masses.sum().to_value(u.Msun)
-        expected_mtot = target_mtot.to_value(u.Msun)
-        assert actual_mtot == pytest.approx(expected_mtot, rel=0.1)
+        assert u.isclose(actual_mtot, target_mtot, rtol=0.1)
 
 
 # --------------------------------------------------------------------------
@@ -111,8 +110,8 @@ class TestIMFRanges:
         imf = imf_class(min_mass=lo * u.Msun, max_mass=hi * u.Msun)
         masses = imf.ppf(self.Q)
         assert np.all(np.isfinite(masses))
-        assert np.all(masses >= lo * (1 - 1e-9))
-        assert np.all(masses <= hi * (1 + 1e-9))
+        assert np.all(masses >= lo * u.Msun * (1 - 1e-9))
+        assert np.all(masses <= hi * u.Msun * (1 + 1e-9))
 
     def test_cdf_ppf_roundtrip(self, imf_class, lo, hi):
         """cdf(ppf(q)) == q, i.e. sampling matches the PDF"""
@@ -217,15 +216,15 @@ def test_names(imf_class, expected):
 def test_salpeter_alpha_one():
     """alpha=1 (dN/dm ~ 1/m) is a valid power law and should be usable"""
     imf = Salpeter(alpha=1.0)
-    assert np.isfinite(imf.mean().value)
-    assert 0.08 < imf.ppf(0.5) < 100
+    assert np.isfinite(imf.mean())
+    assert 0.08 * u.Msun < imf.ppf(0.5) < 100 * u.Msun
 
 
 def test_salpeter_alpha_two_mean():
     """alpha=2 has a finite, analytic mean: ln(m2/m1) / (1/m1 - 1/m2)"""
     imf = Salpeter(alpha=2.0)
-    expected = np.log(100 / 0.08) / (1 / 0.08 - 1 / 100)
-    assert imf.mean().value == pytest.approx(expected)
+    expected = (np.log(100 / 0.08) / (1 / 0.08 - 1 / 100)) * u.Msun
+    assert u.isclose(imf.mean(), expected)
 
 
 def test_salpeter_negative_alpha():
@@ -257,12 +256,12 @@ def test_piecewise_power_law_beta_minus_one(masses, betas, lo, hi):
     q = np.linspace(0.01, 0.99, 200)
     masses_out = imf.ppf(q)
     assert np.all(np.isfinite(masses_out))
-    assert np.all(masses_out >= lo * (1 - 1e-9))
-    assert np.all(masses_out <= hi * (1 + 1e-9))
+    assert np.all(masses_out >= lo * u.Msun * (1 - 1e-9))
+    assert np.all(masses_out <= hi * u.Msun * (1 + 1e-9))
 
     assert_allclose(imf.cdf(imf.ppf(q)), q, rtol=1e-4, atol=1e-4)
 
     mean_mass = imf.mean()
     assert mean_mass.unit == u.Msun
-    assert np.isfinite(mean_mass.value)
-    assert lo < mean_mass.value < hi
+    assert np.isfinite(mean_mass)
+    assert lo * u.Msun < mean_mass < hi * u.Msun
